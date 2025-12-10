@@ -293,14 +293,25 @@ def home():
             percent = (done / total * 100) if total else 0
 
             # Retrieve the user ids for all annotators for this file
-            annotators = [annotator.user_id for annotator in Annotation.query.filter(Review.csv_file_id == file.id).join(Review).distinct()]
+            # Only the invited annotators for this file
+            annotators = [invite.user_id for invite in file.csv_file_invites]
+
 
             # Collect annotations for all annotators
             annotations = {user_id: [] for user_id in annotators}
 
             for annotator in annotators:
-                annotations[annotator] = [annotation.annotation for annotation in Annotation.query.filter(
-                    Annotation.user_id == annotator, Review.csv_file_id == file.id).join(Review).all()]
+                annotations[annotator] = [
+                    a.annotation
+                    for a in Annotation.query.join(Review)
+                    .filter(
+                        Annotation.user_id == annotator,
+                        Review.csv_file_id == file.id,
+                        Annotation.status != 'model'  # ← ignore model predictions
+                    )
+                    .all()
+                ]
+
 
             # Calculate Kappa between all pairs of annotators
             kappa_values = {}
@@ -965,12 +976,32 @@ def model_annotation(csv_file_id):
 
     print("✅ model_annotation endpoint hit for file_id", csv_file_id)
 
+    from sqlalchemy import and_
+
     file = CSVFile.query.get_or_404(csv_file_id)
-    reviews = Review.query.filter_by(csv_file_id=csv_file_id, completed=False).all()
+
+    # Only select reviews that DON'T have a model annotation yet
+    reviews = (
+        Review.query
+        .outerjoin(
+            Annotation,
+            and_(
+                Annotation.review_id == Review.id,
+                Annotation.status == 'model',
+                Annotation.is_final == True
+            )
+        )
+        .filter(
+            Review.csv_file_id == csv_file_id,
+            Annotation.id == None  # no model annotation yet
+        )
+        .all()
+    )
 
     if not reviews:
-        flash("No unannotated reviews found.", "warning")
-        return "", 204  # No content
+        flash("All reviews already have model annotations for this file.", "info")
+        return "", 204
+
 
     try:
         texts = [r.text for r in reviews]
@@ -990,7 +1021,8 @@ def model_annotation(csv_file_id):
                 is_final=True,
                 status='model'
             ))
-            review.completed = True
+
+
 
 
         db.session.commit()
