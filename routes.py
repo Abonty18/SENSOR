@@ -10,6 +10,7 @@ from sqlalchemy import and_
 from datetime import datetime, timedelta
 from sqlalchemy import or_
 from flask import send_file
+from sqlalchemy import and_, or_, func
 import io
 from datetime import datetime, timezone
 from flask import request, flash, redirect, url_for, render_template
@@ -335,16 +336,22 @@ def home():
         )
 
     elif current_user.role == ANNOTATOR_ROLE:
-        invited_files = [f for f in current_user.invited_files if f.is_active]  # ✅ Only active files
+        invited_files = [f for f in current_user.invited_files if f.is_active]
 
         user_annotation_counts = {}
         for csv_file in invited_files:
+            # Total reviews in this file
             total_reviews = Review.query.filter_by(csv_file_id=csv_file.id).count()
-            user_count = Annotation.query.join(Review).filter(
-                Annotation.user_id == current_user.id,
-                Review.csv_file_id == csv_file.id
-            ).count()
-            completed = user_count == total_reviews
+
+            # Count DISTINCT reviews this user has annotated in this file
+            user_count = db.session.query(func.count(func.distinct(Annotation.review_id))) \
+                .join(Review) \
+                .filter(
+                    Annotation.user_id == current_user.id,
+                    Review.csv_file_id == csv_file.id
+                ).scalar()
+
+            completed = (user_count == total_reviews and total_reviews > 0)
 
             user_annotation_counts[csv_file.id] = {
                 'count': user_count,
@@ -357,6 +364,7 @@ def home():
             csv_files=invited_files,
             user_annotation_counts=user_annotation_counts
         )
+
 
     else:
         flash("Unauthorized access.")
@@ -536,15 +544,21 @@ def csv_files():
         user_annotation_counts = {}
         for csv_file in invited_files:
             total_reviews = Review.query.filter_by(csv_file_id=csv_file.id).count()
-            user_count = Annotation.query.join(Review).filter(
-                Annotation.user_id == current_user.id,
-                Review.csv_file_id == csv_file.id
-            ).count()
-            completed = user_count == total_reviews  # Change to 2 annotators' condition
+
+            user_count = db.session.query(func.count(func.distinct(Annotation.review_id))) \
+                .join(Review) \
+                .filter(
+                    Annotation.user_id == current_user.id,
+                    Review.csv_file_id == csv_file.id
+                ).scalar()
+
+            completed = (user_count == total_reviews and total_reviews > 0)
+
             user_annotation_counts[csv_file.id] = {
                 'count': user_count,
                 'completed': completed
             }
+
 
         return render_template(
             'csv_files.html',
@@ -1156,12 +1170,17 @@ def dashboard():
 
     for file in csv_files:
         # User-specific annotation status
-        user_count = Annotation.query.join(Review).filter(
-            Annotation.user_id == current_user.id,
-            Review.csv_file_id == file.id
-        ).count()
         total_reviews = Review.query.filter_by(csv_file_id=file.id).count()
-        completed = user_count == total_reviews
+
+        user_count = db.session.query(func.count(func.distinct(Annotation.review_id))) \
+            .join(Review) \
+            .filter(
+                Annotation.user_id == current_user.id,
+                Review.csv_file_id == file.id
+            ).scalar()
+
+        completed = (user_count == total_reviews and total_reviews > 0)
+
 
         user_annotation_counts[file.id] = {
             'count': user_count,
