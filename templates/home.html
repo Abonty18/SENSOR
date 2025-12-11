@@ -331,10 +331,17 @@
                 <td style="padding: 12px;">{{ data.percent|round(1) }}%</td>
                 <td style="padding: 12px;">{% if data.assigned_users %}{{ data.assigned_users|join(', ') }}{% else %}<em>None</em>{% endif %}</td>
                 <td style="padding: 12px;">
-                    {% for annotator_pair, kappa in data.kappa_values.items() %}
-                        <p style="margin: 0;">{{ kappa }}</p>
-                    {% endfor %}
+                    {% if data.percent == 100 and data.kappa_values %}
+                        {% for annotator_pair, kappa in data.kappa_values.items() %}
+                            <p style="margin: 0;">
+                                {{ kappa }}
+                            </p>
+                        {% endfor %}
+                    {% else %}
+                        <em>Pending</em>
+                    {% endif %}
                 </td>
+
                 <!-- <td style="padding: 12px;">
                     <div style="display: flex; justify-content: center; align-items: center; gap: 8px;">
               

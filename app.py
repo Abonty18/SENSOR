@@ -51,10 +51,10 @@ def health():
     return {"status": "ok"}, 200
 
 # 🔍 Debug route to see which DB URI is being used
-@app.get("/debug-db")
-def debug_db():
-    from flask import jsonify
-    return jsonify(db_uri=app.config.get("SQLALCHEMY_DATABASE_URI")), 200
+# @app.get("/debug-db")
+# def debug_db():
+#     from flask import jsonify
+#     return jsonify(db_uri=app.config.get("SQLALCHEMY_DATABASE_URI")), 200
 
 
 if __name__ == "__main__":

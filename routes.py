@@ -314,12 +314,28 @@ def home():
 
 
             # Calculate Kappa between all pairs of annotators
+                    # --- Cohen's kappa: only compute when file is fully double-annotated ---
             kappa_values = {}
-            for annotator_1 in annotators:
-                for annotator_2 in annotators:
-                    if annotator_1 < annotator_2:  # To avoid duplicates (since kappa is symmetric)
-                        kappa = calculate_kappa(annotations[annotator_1], annotations[annotator_2])
-                        kappa_values[(annotator_1, annotator_2)] = kappa
+
+            # “File completed” on developer side:
+            #  - every review in this file has annotation_count == 2 (done == total)
+            #  - there are exactly 2 invited annotators for this file
+            if total > 0 and done == total and len(annotators) == 2:
+                for annotator_1 in annotators:
+                    for annotator_2 in annotators:
+                        if annotator_1 < annotator_2:
+                            ann1 = annotations[annotator_1]
+                            ann2 = annotations[annotator_2]
+
+                            # extra safety: both must have annotations
+                            if not ann1 or not ann2:
+                                continue
+
+                            kappa = calculate_kappa(ann1, ann2)
+                            if kappa is not None:
+                                kappa_values[(annotator_1, annotator_2)] = kappa
+        # else: leave kappa_values = {} (nothing shown in UI)
+
 
             assigned_users = [invite.user.name for invite in file.csv_file_invites]
             
@@ -373,17 +389,16 @@ def home():
             'home.html',
             developer_view=False,
             csv_files=invited_files,
-            user_annotation_counts=user_annotation_counts
+            user_annotation_counts=user_annotation_counts,
+            # ✅ pass the forms so home.html can safely call form.hidden_tag(), etc.
+            form=scrape_form,
+            invite_form=invite_form,
+            upload_form=upload_form
         )
-
 
     else:
         flash("Unauthorized access.")
         return redirect(url_for('main.login'))
-
-
-
-
 
 
 
@@ -659,13 +674,17 @@ def annotate_csv(csv_file_id):
 
         # Handle form submission
         if form.validate_on_submit():
-            # Save the annotation
             annotation_text = form.annotation.data
+
             new_annotation = Annotation(
                 review_id=review.id,
                 user_id=current_user.id,
-                annotation=annotation_text
+                annotation=annotation_text,
+                rationale_text=form.rationale_text.data or None,
+                rationale_start=int(form.rationale_start.data) if form.rationale_start.data else None,
+                rationale_end=int(form.rationale_end.data) if form.rationale_end.data else None
             )
+
             db.session.add(new_annotation)
             review.annotation_count += 1  # Update the annotation count for the review
 
@@ -694,6 +713,68 @@ def annotate_csv(csv_file_id):
         return redirect(url_for('main.csv_files'))
 
 
+# @main.route('/submit_annotation', methods=['POST'])
+# @login_required
+# def submit_annotation():
+#     review_id = request.form.get('review_id')
+#     annotation_text = request.form.get('annotation')
+#     csv_file_id = request.form.get('csv_file_id')
+
+#     review = Review.query.filter_by(id=review_id).with_for_update().first()
+
+#     if not review:
+#         flash("This review is no longer available for annotation.")
+#         return redirect(url_for('main.csv_files'))
+
+#     # Save the annotation
+#     new_annotation = Annotation(
+#         review_id=review.id,
+#         user_id=current_user.id,
+#         annotation=annotation_text
+#     )
+#     db.session.add(new_annotation)
+
+#     # Update review metadata
+#     review.annotation_count += 1
+#     review.in_progress_by = None
+#     review.lock_time = None
+
+#     # Only proceed if this makes the second annotation
+#     if review.annotation_count == 2:
+#         review.completed = True
+
+#         # Get the two most recent annotations by different users
+#         annotations = Annotation.query.filter_by(review_id=review.id).order_by(Annotation.created_at).all()
+
+#         if len(annotations) >= 2:
+#             user_ids = set([a.user_id for a in annotations])
+#             if len(user_ids) >= 2:
+#                 # Use first two distinct-user annotations
+#                 first = annotations[0]
+#                 second = next((a for a in annotations if a.user_id != first.user_id), None)
+
+#                 if second:
+#                     # Ensure not already created
+#                     existing = CompletedReview.query.filter_by(text=review.text, csv_file_id=review.csv_file_id).first()
+#                     if not existing:
+#                         completed = CompletedReview(
+#                             text=review.text,
+#                             annotator_1_id=first.user_id,
+#                             annotation_1=first.annotation,
+#                             annotator_2_id=second.user_id,
+#                             annotation_2=second.annotation,
+#                             csv_file_id=review.csv_file_id
+#                         )
+#                         db.session.add(completed)
+
+#     try:
+#         db.session.commit()
+#         flash("Annotation submitted successfully!")
+#     except Exception as e:
+#         db.session.rollback()
+#         flash(f"An error occurred: {str(e)}")
+
+#     return redirect(url_for('main.annotate_csv', csv_file_id=csv_file_id))
 @main.route('/submit_annotation', methods=['POST'])
 @login_required
 def submit_annotation():
@@ -701,17 +782,36 @@ def submit_annotation():
     annotation_text = request.form.get('annotation')
     csv_file_id = request.form.get('csv_file_id')
 
+    # 🔴 NEW: rationale fields coming from the hidden inputs
+    rationale_text = request.form.get('rationale_text') or None
+    rationale_start = request.form.get('rationale_start')
+    rationale_end = request.form.get('rationale_end')
+
+    # Safely cast to int or None
+    try:
+        rationale_start = int(rationale_start) if rationale_start not in (None, "",) else None
+    except ValueError:
+        rationale_start = None
+
+    try:
+        rationale_end = int(rationale_end) if rationale_end not in (None, "",) else None
+    except ValueError:
+        rationale_end = None
+
     review = Review.query.filter_by(id=review_id).with_for_update().first()
 
     if not review:
         flash("This review is no longer available for annotation.")
         return redirect(url_for('main.csv_files'))
 
-    # Save the annotation
+    # Save the annotation (✅ now with rationale info)
     new_annotation = Annotation(
         review_id=review.id,
         user_id=current_user.id,
-        annotation=annotation_text
+        annotation=annotation_text,
+        rationale_text=rationale_text,
+        rationale_start=rationale_start,
+        rationale_end=rationale_end,
     )
     db.session.add(new_annotation)
 
@@ -725,10 +825,15 @@ def submit_annotation():
         review.completed = True
 
         # Get the two most recent annotations by different users
-        annotations = Annotation.query.filter_by(review_id=review.id).order_by(Annotation.created_at).all()
+        annotations = (
+            Annotation.query
+            .filter_by(review_id=review.id)
+            .order_by(Annotation.created_at)
+            .all()
+        )
 
         if len(annotations) >= 2:
-            user_ids = set([a.user_id for a in annotations])
+            user_ids = set(a.user_id for a in annotations)
             if len(user_ids) >= 2:
                 # Use first two distinct-user annotations
                 first = annotations[0]
@@ -736,7 +841,10 @@ def submit_annotation():
 
                 if second:
                     # Ensure not already created
-                    existing = CompletedReview.query.filter_by(text=review.text, csv_file_id=review.csv_file_id).first()
+                    existing = CompletedReview.query.filter_by(
+                        text=review.text,
+                        csv_file_id=review.csv_file_id
+                    ).first()
                     if not existing:
                         completed = CompletedReview(
                             text=review.text,
@@ -817,7 +925,6 @@ def track_progress(csv_file_id):
         progress_percentage=progress_percentage
     )
 
-
 from flask import send_file
 import pandas as pd
 import io
@@ -834,11 +941,67 @@ def download_annotated_csv(csv_file_id):
         print(f"[DEBUG] No CompletedReview entries for file ID {csv_file_id}")
         return redirect(url_for('main.home'))
 
-    data = [{
-        'Review Text': review.text,
-        'Annotation 1': review.annotation_1,
-        'Annotation 2': review.annotation_2
-    } for review in completed_reviews]
+    data = []
+
+    for cr in completed_reviews:
+        # Try to recover the underlying Review row
+        # (Assumes text + csv_file_id identifies the review; if you later add review_id
+        #  to CompletedReview, use that instead.)
+        review = Review.query.filter_by(
+            csv_file_id=csv_file_id,
+            text=cr.text
+        ).first()
+
+        ann1 = ann2 = None
+
+        if review:
+            # Latest human annotation from annotator_1 on this review
+            if cr.annotator_1_id:
+                ann1 = (
+                    Annotation.query
+                    .filter_by(review_id=review.id, user_id=cr.annotator_1_id)
+                    .filter(Annotation.status != 'model')
+                    .order_by(Annotation.created_at.desc())
+                    .first()
+                )
+
+            # Latest human annotation from annotator_2 on this review
+            if cr.annotator_2_id:
+                ann2 = (
+                    Annotation.query
+                    .filter_by(review_id=review.id, user_id=cr.annotator_2_id)
+                    .filter(Annotation.status != 'model')
+                    .order_by(Annotation.created_at.desc())
+                    .first()
+                )
+
+        # Look up annotator user objects
+        annotator1_user = User.query.get(cr.annotator_1_id) if cr.annotator_1_id else None
+        annotator2_user = User.query.get(cr.annotator_2_id) if cr.annotator_2_id else None
+
+        row = {
+            'Review Text': cr.text,
+
+            # Annotator 1 info
+            'Annotator 1 ID': cr.annotator_1_id,
+            'Annotator 1 Name': annotator1_user.name if annotator1_user else None,
+            'Annotator 1 Email': annotator1_user.email if annotator1_user else None,
+            'Annotation 1': cr.annotation_1,
+            'Annotator 1 Rationale Text': ann1.rationale_text if ann1 else None,
+            'Annotator 1 Rationale Start': ann1.rationale_start if ann1 else None,
+            'Annotator 1 Rationale End': ann1.rationale_end if ann1 else None,
+
+            # Annotator 2 info
+            'Annotator 2 ID': cr.annotator_2_id,
+            'Annotator 2 Name': annotator2_user.name if annotator2_user else None,
+            'Annotator 2 Email': annotator2_user.email if annotator2_user else None,
+            'Annotation 2': cr.annotation_2,
+            'Annotator 2 Rationale Text': ann2.rationale_text if ann2 else None,
+            'Annotator 2 Rationale Start': ann2.rationale_start if ann2 else None,
+            'Annotator 2 Rationale End': ann2.rationale_end if ann2 else None,
+        }
+
+        data.append(row)
 
     df = pd.DataFrame(data)
     output = io.StringIO()
@@ -848,7 +1011,7 @@ def download_annotated_csv(csv_file_id):
     return send_file(
         io.BytesIO(output.getvalue().encode('utf-8')),
         as_attachment=True,
-        download_name=f"{csv_file.filename}_annotated.csv",
+        download_name=f"{csv_file.filename}_annotated_with_rationales.csv",
         mimetype='text/csv'
     )
 
@@ -1082,7 +1245,7 @@ def verify_otp():
                     session.pop('otp_expiry', None)
                     session.pop('user_data', None)
 
-                    flash('Registration successful! You can now log in.')
+                    # flash('Registration successful! You can now log in.')
                     return redirect(url_for('main.login'))
                 else:
                     flash('Error: User data not found. Please try again.')

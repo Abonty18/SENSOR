@@ -27,55 +27,47 @@
             align-items: center;
             font-weight: bold;
             font-size: 1rem;
-            border: 2px solid#324d6d;
+            border: 2px solid #324d6d;
         }
         .navbar {
             background-color: #324d6d;
         }
-
         .navbar-brand, .nav-link {
             color: white !important;
         }
-
         .section-heading {
             font-size: 1.5rem;
             font-weight: 600;
             margin-bottom: 1rem;
         }
-
         .card {
             box-shadow: 0 4px 10px rgba(0,0,0,0.06);
             border: none;
             border-radius: 12px;
             padding: 20px;
         }
-
         .review-text {
             background-color: #fff;
             border-left: 4px solid #324d6d;
             padding: 15px;
             border-radius: 6px;
             font-size: 1rem;
+            cursor: text;
         }
-
         .radio-group label {
             display: block;
             margin-bottom: 10px;
         }
-
         .btn-primary {
             background-color: #324d6d;
             border-color: #324d6d;
         }
-
         .btn-primary:hover {
             background-color:#243850;
         }
-
         .btn-outline-secondary:hover {
             background-color: #ddd;
         }
-
         .annotation-count {
             font-size: 0.9rem;
             color: #555;
@@ -86,37 +78,46 @@
             color: #324d6d;
             transition: color 0.3s ease-in-out;
         }
-
         .custom-primary:hover {
             color: #243b57;
         }
-
         .guidelines-table th {
             background-color: #e9f2fb;
         }
-
         @media (max-width: 768px) {
             .col-md-6 {
                 flex: 0 0 100%;
                 max-width: 100%;
             }
         }
+        .rationale-help {
+            font-size: 0.9rem;
+            color: #555;
+        }
+        .rationale-preview {
+            font-size: 0.85rem;
+            color: #333;
+            background: #eef4ff;
+            border-radius: 6px;
+            padding: 6px 10px;
+            margin-top: 6px;
+        }
     </style>
 </head>
 <body>
 
-    <nav class="navbar navbar-expand-lg">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="#">🛡 SENSOR</a>
-            <div class="d-flex align-items-center">
-                <!-- Profile Initial Circle -->
-                <div class="profile-circle me-3">
-                    {{ current_user.name[0] | upper }}
-                </div>
-                <a class="nav-link" href="{{ url_for('main.logout') }}">Logout</a>
+<nav class="navbar navbar-expand-lg">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="#">🛡 SENSOR</a>
+        <div class="d-flex align-items-center">
+            <!-- Profile Initial Circle -->
+            <div class="profile-circle me-3">
+                {{ current_user.name[0] | upper }}
             </div>
+            <a class="nav-link" href="{{ url_for('main.logout') }}">Logout</a>
         </div>
-    </nav>
+    </div>
+</nav>
 
 <div class="container mt-4">
     <div class="row g-4">
@@ -148,8 +149,9 @@
                         <td>Instructions</td>
                         <td>
                             1. Read the review.<br>
-                            2. Identify privacy relevance.<br>
-                            3. Assign an appropriate label.
+                            2. If it is privacy-related, <strong>highlight the span</strong> that justifies your label.<br>
+                            3. Assign an appropriate label below.<br>
+                            4. For clearly non-privacy reviews, you can leave the highlight empty.
                         </td>
                     </tr>
                 </table>
@@ -160,8 +162,11 @@
         <div class="col-md-6">
             <div class="card">
                 <div class="section-heading text-success">📝 Review</div>
-                <div class="review-text mb-3">{{ review.text }}</div>
 
+                <!-- Review text (selection happens here) -->
+                <div id="reviewText" class="review-text mb-2">
+                    {{ review.text }}
+                </div>
                 <form action="{{ url_for('main.submit_annotation') }}" method="POST">
                     {{ form.hidden_tag() }}
                     <input type="hidden" name="review_id" value="{{ review.id }}">
@@ -191,7 +196,108 @@
     function redirectToCsvFiles() {
         window.location.href = "{{ url_for('main.csv_files') }}";
     }
+
+    // Rationale / span capturing logic
+    document.addEventListener('DOMContentLoaded', function () {
+        const reviewEl = document.getElementById('reviewText');
+        const previewContainer = document.getElementById('rationalePreview');
+        const previewText = document.getElementById('rationalePreviewText');
+
+        // Hidden fields from WTForms (rendered by form.hidden_tag())
+        const rationaleTextInput = document.querySelector('input[name="rationale_text"]');
+        const rationaleStartInput = document.querySelector('input[name="rationale_start"]');
+        const rationaleEndInput = document.querySelector('input[name="rationale_end"]');
+
+        if (!reviewEl || !rationaleTextInput || !rationaleStartInput || !rationaleEndInput) {
+            return; // safety guard
+        }
+
+        reviewEl.addEventListener('mouseup', function () {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+
+            const range = selection.getRangeAt(0);
+            // ensure selection is inside the review text
+            if (!reviewEl.contains(range.commonAncestorContainer)) {
+                return;
+            }
+
+            const selectedText = selection.toString().trim();
+            if (!selectedText) {
+                return;
+            }
+
+            const fullText = reviewEl.textContent;
+            const start = fullText.indexOf(selectedText);
+            if (start === -1) {
+                return;
+            }
+            const end = start + selectedText.length;
+
+            // Fill hidden inputs
+            rationaleTextInput.value = selectedText;
+            rationaleStartInput.value = start;
+            rationaleEndInput.value = end;
+
+            // Update preview
+            previewText.textContent = `"${selectedText}" (chars ${start}–${end})`;
+            previewContainer.classList.remove('d-none');
+        });
+
+        // Optional: clear rationale if user clicks "Privacy-Irrelevant"
+        const radios = document.querySelectorAll('input[name="annotation"]');
+        radios.forEach(r => {
+            r.addEventListener('change', function () {
+                if (this.value === 'Privacy-Irrelevant') {
+                    // allow empty rationale for non-privacy reviews
+                    rationaleTextInput.value = '';
+                    rationaleStartInput.value = '';
+                    rationaleEndInput.value = '';
+                    previewContainer.classList.add('d-none');
+                    previewText.textContent = '';
+                }
+            });
+        });
+    });
 </script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const reviewEl = document.getElementById('reviewText');
+    const useBtn = document.getElementById('use-selection-btn');
+    const previewSpan = document.getElementById('rationale-preview');
+
+    const rationaleTextInput = document.querySelector('input[name="rationale_text"]');
+    const rationaleStartInput = document.querySelector('input[name="rationale_start"]');
+    const rationaleEndInput = document.querySelector('input[name="rationale_end"]');
+
+    if (!reviewEl || !useBtn || !rationaleTextInput) return;
+
+    useBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+
+        const sel = window.getSelection();
+        if (!sel.rangeCount) return;
+
+        const range = sel.getRangeAt(0);
+        if (!reviewEl.contains(range.commonAncestorContainer)) return;
+
+        const selectedText = sel.toString().trim();
+        if (!selectedText) return;
+
+        const fullText = reviewEl.textContent;
+        const start = fullText.indexOf(selectedText);
+        if (start === -1) return;
+        const end = start + selectedText.length;
+
+        rationaleTextInput.value = selectedText;
+        rationaleStartInput.value = start;
+        rationaleEndInput.value = end;
+
+        previewSpan.textContent = `"${selectedText}" (chars ${start}–${end})`;
+    });
+});
+</script>
+
 
 </body>
 </html>
