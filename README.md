@@ -60,9 +60,9 @@ Copy-Item .env.example .env
 Open .env and review the following variables.
 
 #### (A) Required
-```bash
+
 SECRET_KEY=change-this-to-any-random-string
-```
+
 #### (B) Database (default – no setup required)
 ```bash
 DATABASE_URL=sqlite:///annotations.db
@@ -108,19 +108,16 @@ http://localhost:8080/health
 
 ## 8. Using SENSOR for Replication
 ### 8.1 User roles
-Register as Developer to upload datasets, run model-based annotation, and download results
-
-Register as Annotator to label assigned review files
+- Register as Developer to upload datasets, run model-based annotation, and download results
+- Register as Annotator to label assigned review files
 
 
 ### 8.2 Annotation categories
 User reviews are classified into:
 
-Privacy-related feature requests
-
-Privacy-related bug reports
-
-Privacy-irrelevant reviews
+- Privacy-related feature requests
+- Privacy-related bug reports
+- Privacy-irrelevant reviews
 
 ### 8.3 Model-based annotation
 SENSOR integrates an automated annotation option based on an ML model (GRACE framework).
@@ -137,13 +134,11 @@ Provide feedback by marking disagreements
 ⚠️ Important replication note
 The classifier is trained on user reviews.
 If all uploaded inputs are classified as non-privacy:
-
-Verify that the uploaded files follow the same format as the datasets used in the paper
-
-Ensure the content consists of user reviews rather than abstract requirement statements
+- Verify that the uploaded files follow the same format as the datasets used in the paper
+- Ensure the content consists of user reviews rather than abstract requirement statements
 
 ## 9. Replication Notes (For Reviewers)
-If you don't want to create any real account, yoi can use these seed user accounts-
+If you don't want to create any real account, you can use these seed user accounts-
 ```
 Developer accounts
 ------------------
@@ -167,11 +162,9 @@ Password: changeme123
 Role: Annotator
 ```
 
-All computation runs locally
-
-Model artifacts used in the evaluation are included
-
-Outputs can be inspected via downloaded CSV files and the local database
+- All computation runs locally
+- Model artifacts used in the evaluation are included
+- Outputs can be inspected via downloaded CSV files and the local database
 
 ## 10. Limitations
 The tool is provided as a research prototype
