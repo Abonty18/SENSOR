@@ -89,16 +89,15 @@ Activate it:
 source .venv/bin/activate
 ```
 ### 6.2 Install Python dependencies
-bash
-Copy code
+```
 pip install --upgrade pip
 pip install -r requirements.txt
+```
 ## 7. Run SENSOR Locally
 Start the application using:
-
-bash
-Copy code
+```
 python -m flask --app app run --debug --host=0.0.0.0 --port=8080
+```
 The application will be available at:
 
 http://localhost:8080
