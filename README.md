@@ -112,7 +112,6 @@ Register as Developer to upload datasets, run model-based annotation, and downlo
 
 Register as Annotator to label assigned review files
 
-For replication purposes, a single Developer account is sufficient.
 
 ### 8.2 Annotation categories
 User reviews are classified into:
@@ -144,7 +143,29 @@ Verify that the uploaded files follow the same format as the datasets used in th
 Ensure the content consists of user reviews rather than abstract requirement statements
 
 ## 9. Replication Notes (For Reviewers)
-No account creation on a hosted system is required
+If you don't want to create any real account, yoi can use these seed user accounts-
+```
+Developer accounts
+------------------
+Email: dev1@example.com
+Password: changeme123
+Role: Developer
+
+Email: dev2@example.com
+Password: changeme123
+Role: Developer
+
+
+Annotator accounts
+------------------
+Email: ann1@example.com
+Password: changeme123
+Role: Annotator
+
+Email: ann2@example.com
+Password: changeme123
+Role: Annotator
+```
 
 All computation runs locally
 
