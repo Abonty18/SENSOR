@@ -48,15 +48,14 @@ cd SENSOR
 A template file .env.example is provided.
 
 Linux / macOS
-
-bash
-Copy code
+```bash
 cp .env.example .env
+```
 Windows (PowerShell)
-
-powershell
-Copy code
+```bash
 Copy-Item .env.example .env
+```
+
 # 5.2 Variables to review in .env
 Open .env and review the following variables.
 
