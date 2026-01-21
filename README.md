@@ -42,6 +42,7 @@ The tool supports:
 ```bash
 git clone https://github.com/Abonty18/SENSOR.git
 cd SENSOR
+```
 5. Environment Configuration
 5.1 Create local environment file
 A template file .env.example is provided.
