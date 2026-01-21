@@ -64,9 +64,8 @@ Open .env and review the following variables.
 SECRET_KEY=change-this-to-any-random-string
 
 #### (B) Database (default – no setup required)
-```bash
 DATABASE_URL=sqlite:///annotations.db
-```
+
 The default SQLite configuration is sufficient for replication.
 
 #### (C) Email configuration (optional)
