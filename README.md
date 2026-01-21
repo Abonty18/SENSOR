@@ -44,7 +44,7 @@ git clone https://github.com/Abonty18/SENSOR.git
 cd SENSOR
 ```
 ## 5. Environment Configuration
-# 5.1 Create local environment file
+### 5.1 Create local environment file
 A template file .env.example is provided.
 
 Linux / macOS
@@ -60,13 +60,13 @@ Copy-Item .env.example .env
 Open .env and review the following variables.
 
 #### (A) Required
-env
-Copy code
+```bash
 SECRET_KEY=change-this-to-any-random-string
+```
 #### (B) Database (default – no setup required)
-env
-Copy code
+```bash
 DATABASE_URL=sqlite:///annotations.db
+```
 The default SQLite configuration is sufficient for replication.
 
 #### (C) Email configuration (optional)
@@ -75,16 +75,16 @@ They may be left empty for basic replication and model-based evaluation.
 
 ## 6. Install Dependencies
 ### 6.1 Create a virtual environment
-bash
-Copy code
+```bash
 python -m venv .venv
+```
 Activate it:
-
-Windows
+#### Windows
 
 powershell
-Copy code
+```
 . .venv\Scripts\Activate.ps1
+```
 Linux / macOS
 
 bash
