@@ -122,14 +122,10 @@ User reviews are classified into:
 ### 8.3 Model-based annotation
 SENSOR integrates an automated annotation option based on an ML model (GRACE framework).
 Developers can:
-
-Run model-based annotation on uploaded datasets
-
-Inspect predicted labels
-
-Download model-annotated CSV files
-
-Provide feedback by marking disagreements
+- Run model-based annotation on uploaded datasets
+- Inspect predicted labels
+- Download model-annotated CSV files
+- Provide feedback by marking disagreements
 
 ⚠️ Important replication note
 The classifier is trained on user reviews.
