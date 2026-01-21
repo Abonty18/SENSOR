@@ -44,7 +44,7 @@ git clone https://github.com/Abonty18/SENSOR.git
 cd SENSOR
 ```
 ## 5. Environment Configuration
-5.1 Create local environment file
+# 5.1 Create local environment file
 A template file .env.example is provided.
 
 Linux / macOS
@@ -57,7 +57,7 @@ Windows (PowerShell)
 powershell
 Copy code
 Copy-Item .env.example .env
-5.2 Variables to review in .env
+# 5.2 Variables to review in .env
 Open .env and review the following variables.
 
 (A) Required
@@ -74,8 +74,8 @@ The default SQLite configuration is sufficient for replication.
 Email settings are only required for annotator invitations.
 They may be left empty for basic replication and model-based evaluation.
 
-6. Install Dependencies
-6.1 Create a virtual environment
+## 6. Install Dependencies
+# 6.1 Create a virtual environment
 bash
 Copy code
 python -m venv .venv
@@ -91,12 +91,12 @@ Linux / macOS
 bash
 Copy code
 source .venv/bin/activate
-6.2 Install Python dependencies
+# 6.2 Install Python dependencies
 bash
 Copy code
 pip install --upgrade pip
 pip install -r requirements.txt
-7. Run SENSOR Locally
+## 7. Run SENSOR Locally
 Start the application using:
 
 bash
@@ -110,15 +110,15 @@ System health endpoint:
 
 http://localhost:8080/health
 
-8. Using SENSOR for Replication
-8.1 User roles
+## 8. Using SENSOR for Replication
+# 8.1 User roles
 Register as Developer to upload datasets, run model-based annotation, and download results
 
 Register as Annotator to label assigned review files
 
 For replication purposes, a single Developer account is sufficient.
 
-8.2 Annotation categories
+# 8.2 Annotation categories
 User reviews are classified into:
 
 Privacy-related feature requests
@@ -127,7 +127,7 @@ Privacy-related bug reports
 
 Privacy-irrelevant reviews
 
-8.3 Model-based annotation
+# 8.3 Model-based annotation
 SENSOR integrates an automated annotation option based on an ML model (GRACE framework).
 Developers can:
 
@@ -147,7 +147,7 @@ Verify that the uploaded files follow the same format as the datasets used in th
 
 Ensure the content consists of user reviews rather than abstract requirement statements
 
-9. Replication Notes (For Reviewers)
+## 9. Replication Notes (For Reviewers)
 No account creation on a hosted system is required
 
 All computation runs locally
@@ -156,7 +156,7 @@ Model artifacts used in the evaluation are included
 
 Outputs can be inspected via downloaded CSV files and the local database
 
-10. Limitations
+## 10. Limitations
 The tool is provided as a research prototype
 
 This repository focuses on replicability rather than production scalability
