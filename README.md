@@ -56,25 +56,25 @@ Windows (PowerShell)
 Copy-Item .env.example .env
 ```
 
-# 5.2 Variables to review in .env
+### 5.2 Variables to review in .env
 Open .env and review the following variables.
 
-(A) Required
+#### (A) Required
 env
 Copy code
 SECRET_KEY=change-this-to-any-random-string
-(B) Database (default – no setup required)
+#### (B) Database (default – no setup required)
 env
 Copy code
 DATABASE_URL=sqlite:///annotations.db
 The default SQLite configuration is sufficient for replication.
 
-(C) Email configuration (optional)
+#### (C) Email configuration (optional)
 Email settings are only required for annotator invitations.
 They may be left empty for basic replication and model-based evaluation.
 
 ## 6. Install Dependencies
-# 6.1 Create a virtual environment
+### 6.1 Create a virtual environment
 bash
 Copy code
 python -m venv .venv
@@ -90,7 +90,7 @@ Linux / macOS
 bash
 Copy code
 source .venv/bin/activate
-# 6.2 Install Python dependencies
+### 6.2 Install Python dependencies
 bash
 Copy code
 pip install --upgrade pip
@@ -110,14 +110,14 @@ System health endpoint:
 http://localhost:8080/health
 
 ## 8. Using SENSOR for Replication
-# 8.1 User roles
+### 8.1 User roles
 Register as Developer to upload datasets, run model-based annotation, and download results
 
 Register as Annotator to label assigned review files
 
 For replication purposes, a single Developer account is sufficient.
 
-# 8.2 Annotation categories
+### 8.2 Annotation categories
 User reviews are classified into:
 
 Privacy-related feature requests
@@ -126,7 +126,7 @@ Privacy-related bug reports
 
 Privacy-irrelevant reviews
 
-# 8.3 Model-based annotation
+### 8.3 Model-based annotation
 SENSOR integrates an automated annotation option based on an ML model (GRACE framework).
 Developers can:
 
