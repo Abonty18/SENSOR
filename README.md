@@ -79,17 +79,15 @@ They may be left empty for basic replication and model-based evaluation.
 python -m venv .venv
 ```
 Activate it:
-#### Windows
+#### Windows (PowerShell)
 
-powershell
 ```
 . .venv\Scripts\Activate.ps1
 ```
-Linux / macOS
-
-bash
-Copy code
+### Linux / macOS
+```
 source .venv/bin/activate
+```
 ### 6.2 Install Python dependencies
 bash
 Copy code
