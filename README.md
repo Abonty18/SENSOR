@@ -132,39 +132,6 @@ If all uploaded inputs are classified as non-privacy:
 - Verify that the uploaded files follow the same format as the datasets used in the paper
 - Ensure the content consists of user reviews rather than abstract requirement statements
 
-## 9. Replication Notes (For Reviewers)
-If you don't want to create any real account, you can use these seed user accounts-
-```
-Developer accounts
-------------------
-Email: dev1@example.com
-Password: changeme123
-Role: Developer
-
-Email: dev2@example.com
-Password: changeme123
-Role: Developer
-
-
-Annotator accounts
-------------------
-Email: ann1@example.com
-Password: changeme123
-Role: Annotator
-
-Email: ann2@example.com
-Password: changeme123
-Role: Annotator
-```
-
-- All computation runs locally
-- Model artifacts used in the evaluation are included
-- Outputs can be inspected via downloaded CSV files and the local database
-
-### Replication mode (recommended)
-In local replication mode (`REPLICATION_MODE=true`), OTP is disabled and users are created immediately.
-
-
 ## 10. Limitations
 The tool is provided as a research prototype
 
