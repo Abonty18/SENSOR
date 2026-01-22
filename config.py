@@ -81,4 +81,7 @@ class Config:
     MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD")
     MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER", MAIL_USERNAME)
 
+    # --- Replication mode (disable OTP email locally) ---
+    REPLICATION_MODE = os.environ.get("REPLICATION_MODE", "false").lower() == "true"
+
     DEBUG = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
