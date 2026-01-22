@@ -435,13 +435,7 @@ def register():
 
         # Generate OTP and send email
         otp = generate_otp()
-        from flask import current_app
-
-        if current_app.config.get("REPLICATION_MODE", False):
-            # Skip sending email in replication mode
-            print(f"[REPLICATION_MODE] OTP for {email}: {otp}")
-        else:
-            send_otp_email(email, otp)
+        send_otp_email(email, otp)
 
         # Save the OTP and timestamp in the session
         session['otp'] = otp
