@@ -403,14 +403,28 @@ def home():
 
 
 # Helper function to generate OTP
+from flask import current_app
+from flask_mail import Message
+
 def generate_otp():
     return ''.join(random.choices(string.digits, k=6))  # 6-digit OTP
 
+
 # Helper function to send OTP email
 def send_otp_email(user_email, otp):
-    msg = Message("Your OTP Code", recipients=[user_email])
+    # ✅ Replication mode: do not send email
+    if current_app.config.get("REPLICATION_MODE", False):
+        print(f"[REPLICATION_MODE] OTP for {user_email}: {otp} (email skipped)")
+        return
+
+    msg = Message(
+        subject="Your OTP Code",
+        recipients=[user_email]
+    )
     msg.body = f"Your OTP code is {otp}. It will expire in 5 minutes."
+
     mail.send(msg)
+
 
 
 from forms import RegistrationForm
@@ -424,7 +438,9 @@ def register():
         # Get data from the form
         name = form.name.data
         email = form.email.data
-        password = generate_password_hash(form.password.data, method='pbkdf2:sha256')
+
+        # NOTE: store raw password for now; hash when creating user
+        raw_password = form.password.data
         role = form.role.data
 
         # Check if user already exists
@@ -433,19 +449,42 @@ def register():
             flash('Email already exists. Please log in.', 'danger')
             return redirect(url_for('main.login'))
 
-        # Generate OTP and send email
+        from flask import current_app
+
+        # ✅ Replication mode: create user immediately, skip OTP/email
+        if current_app.config.get("REPLICATION_MODE", False):
+            user = User(
+                name=name,
+                email=email,
+                role=role,
+                is_verified=True
+            )
+            user.set_password(raw_password)
+            db.session.add(user)
+            db.session.commit()
+
+            flash("Registered successfully (replication mode). You can log in now.", "success")
+            return redirect(url_for('main.login'))
+
+        # ✅ Normal mode: OTP flow
         otp = generate_otp()
         send_otp_email(email, otp)
 
         # Save the OTP and timestamp in the session
         session['otp'] = otp
         session['otp_expiry'] = datetime.utcnow() + timedelta(minutes=5)
-        session['user_data'] = {'name': name, 'email': email, 'password': password, 'role': role}
+        session['user_data'] = {
+            'name': name,
+            'email': email,
+            'password': generate_password_hash(raw_password, method='pbkdf2:sha256'),
+            'role': role
+        }
 
-        print(f"DEBUG: OTP is {session['otp']} and expires at {session['otp_expiry']}")  # Add this line to check OTP in session
+        print(f"DEBUG: OTP is {session['otp']} and expires at {session['otp_expiry']}")
         return redirect(url_for('main.verify_otp'))
 
     return render_template('register.html', form=form)
+
 
 
 
