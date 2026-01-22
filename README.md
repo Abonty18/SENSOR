@@ -161,6 +161,14 @@ Role: Annotator
 - Model artifacts used in the evaluation are included
 - Outputs can be inspected via downloaded CSV files and the local database
 
+### Replication mode (recommended)
+This tool supports a local replication mode that disables OTP email sending.
+
+In `.env` set:
+```env
+REPLICATION_MODE=true
+```
+
 ## 10. Limitations
 The tool is provided as a research prototype
 
