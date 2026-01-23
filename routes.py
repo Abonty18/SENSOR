@@ -84,10 +84,42 @@ from sklearn.metrics import cohen_kappa_score
 
 
 
+# def send_invitation_email(user_email, csv_file_id):
+#     msg = Message("Invitation to Annotate Reviews", recipients=[user_email])
+#     msg.body = f"You have been invited to annotate reviews for the file with ID {csv_file_id}. Please register to access the file."
+#     mail.send(msg)
+
 def send_invitation_email(user_email, csv_file_id):
-    msg = Message("Invitation to Annotate Reviews", recipients=[user_email])
-    msg.body = f"You have been invited to annotate reviews for the file with ID {csv_file_id}. Please register to access the file."
-    mail.send(msg)
+    # ✅ Replication mode: skip email
+    if current_app.config.get("REPLICATION_MODE", False):
+        print(f"[REPLICATION_MODE] Invitation skipped for {user_email} (file {csv_file_id})")
+        return
+
+    # ✅ If mail not configured, do not crash
+    if not current_app.config.get("MAIL_USERNAME") or not current_app.config.get("MAIL_PASSWORD"):
+        print(f"[MAIL_NOT_CONFIGURED] Invitation skipped for {user_email}")
+        return
+
+    sender = (
+        current_app.config.get("MAIL_DEFAULT_SENDER")
+        or current_app.config.get("MAIL_USERNAME")
+    )
+
+    msg = Message(
+        subject="Invitation to Annotate Reviews",
+        recipients=[user_email],
+        sender=sender
+    )
+    msg.body = (
+        f"You have been invited to annotate reviews for file ID {csv_file_id}.\n"
+        f"Please log in to access the file."
+    )
+
+    try:
+        mail.send(msg)
+    except Exception as e:
+        print(f"[MAIL_SEND_FAILED] {e} — invitation skipped")
+
 
 def preprocess_review(text):
     if not isinstance(text, str):
@@ -411,19 +443,31 @@ def generate_otp():
 
 
 # Helper function to send OTP email
+from flask import current_app
+from flask_mail import Message
+
 def send_otp_email(user_email, otp):
-    # ✅ Replication mode: do not send email
+    # ✅ Replication mode: skip sending email completely
     if current_app.config.get("REPLICATION_MODE", False):
         print(f"[REPLICATION_MODE] OTP for {user_email}: {otp} (email skipped)")
         return
 
+    # ✅ Always set a sender to avoid Flask-Mail AssertionError
+    sender = (
+        current_app.config.get("MAIL_DEFAULT_SENDER")
+        or current_app.config.get("MAIL_USERNAME")
+        or "no-reply@sensor.local"
+    )
+
     msg = Message(
         subject="Your OTP Code",
-        recipients=[user_email]
+        recipients=[user_email],
+        sender=sender,
     )
     msg.body = f"Your OTP code is {otp}. It will expire in 5 minutes."
 
     mail.send(msg)
+
 
 
 
