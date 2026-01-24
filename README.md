@@ -126,7 +126,42 @@ Developers can:
 - Download model-annotated CSV files
 - Provide feedback by marking disagreements
 
-⚠️ Important replication note
+## 9 Important replication note
+
+### Fix “no such table: user” (SQLite)
+
+If you see this error during login/register:
+
+> sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) no such table: user
+
+it means the database tables were not created yet *or* the app is using a different SQLite file than the one you migrated.
+
+#### ✅ Step 1 — Run migrations (creates tables)
+Stop the server if it is running (*CTRL + C*), then run:
+
+```bash
+python -m flask --app app db upgrade
+```
+
+#### ✅ Step 2 — Restart the server
+```
+python -m flask --app app run --debug --host=127.0.0.1 --port=8080
+```
+
+#### ✅ Step 3 — If the error still happens: ensure your app uses the same SQLite file
+
+Open your .env and set an explicit database file path (recommended on Windows):
+
+DATABASE_URL=sqlite:///D:/sensor code/SENSOR/annotations.db
+
+
+Then run again:
+```
+python -m flask --app app db upgrade
+python -m flask --app app run --debug --host=127.0.0.1 --port=8080
+```
+
+After this, login/register should work normally.
 The classifier is trained on user reviews.
 If all uploaded inputs are classified as non-privacy:
 - Verify that the uploaded files follow the same format as the datasets used in the paper
