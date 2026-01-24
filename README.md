@@ -162,10 +162,29 @@ python -m flask --app app run --debug --host=127.0.0.1 --port=8080
 ```
 
 After this, login/register should work normally.
-The classifier is trained on user reviews.
-If all uploaded inputs are classified as non-privacy:
-- Verify that the uploaded files follow the same format as the datasets used in the paper
-- Ensure the content consists of user reviews rather than abstract requirement statements
+### Input File Format (Required)
+
+SENSOR is trained for **user-generated app store reviews**. Upload data as **`.csv`** or **`.xlsx`** with **one review per row**.
+
+#### Accepted formats
+- **Preferred:** a column named **`content`** containing the review text  
+- **Fallback:** if `content` is missing, SENSOR uses the **3rd column** (only if the file has **≥ 3 columns**)
+
+#### If everything becomes “privacy-irrelevant”
+This usually means the uploaded text is **not real user reviews**. Make sure the file contains **actual user reviews**, not:
+- abstract requirement statements
+- policy text
+- bullet-point requirements
+
+---
+
+### Review Scraping (Built-in)
+
+Developers can **scrape Google Play reviews directly inside SENSOR** by providing:
+- **App ID**
+- **Start date** and **end date**
+
+SENSOR downloads the reviews as a CSV, which you can then upload for **human annotation** or **model-based annotation**.
 
 ## 10. Limitations
 The tool is provided as a research prototype
