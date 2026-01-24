@@ -57,7 +57,8 @@ print_lock = threading.Lock()
 
 SERP_API_KEY = "REDACTED_SECRET"
 # Define the path to the model
-MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'SVM_noSVD_8651_121374.dill')
+# MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'SVM_noSVD_8651_121374.dill')
+MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'gru_attention_cbow_model')
 
 # try:
 #     with open(MODEL_PATH, 'rb') as file:
