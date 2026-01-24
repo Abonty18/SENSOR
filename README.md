@@ -170,11 +170,6 @@ SENSOR is trained for **user-generated app store reviews**. Upload data as **`.c
 - **Preferred:** a column named **`content`** containing the review text  
 - **Fallback:** if `content` is missing, SENSOR uses the **3rd column** (only if the file has **≥ 3 columns**)
 
-#### If everything becomes “privacy-irrelevant”
-This usually means the uploaded text is **not real user reviews**. Make sure the file contains **actual user reviews**, not:
-- abstract requirement statements
-- policy text
-- bullet-point requirements
 
 ---
 
