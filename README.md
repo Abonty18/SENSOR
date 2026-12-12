@@ -63,6 +63,10 @@ Open .env and review the following variables.
 
 SECRET_KEY=change-this-to-any-random-string
 
+Generate one with `python -c "import secrets; print(secrets.token_hex(32))"`.
+The app refuses to start without it unless `REPLICATION_MODE=true` or `FLASK_DEBUG=true`.
+Do not run with `FLASK_DEBUG=true` on a server others can reach: the debugger can run code.
+
 #### (B) Database (default – no setup required)
 DATABASE_URL=sqlite:///annotations.db
 
@@ -95,7 +99,8 @@ pip install -r requirements.txt
 ## 7. Run SENSOR Locally
 Start the application using:
 ```
-python -m flask --app app run --debug --host=0.0.0.0 --port=8080
+python -m flask --app app db upgrade
+python -m flask --app app run --host=127.0.0.1 --port=8080
 ```
 The application will be available at:
 
@@ -145,20 +150,20 @@ python -m flask --app app db upgrade
 
 #### ✅ Step 2 — Restart the server
 ```
-python -m flask --app app run --debug --host=127.0.0.1 --port=8080
+python -m flask --app app run --host=127.0.0.1 --port=8080
 ```
 
 #### ✅ Step 3 — If the error still happens: ensure your app uses the same SQLite file
 
 Open your .env and set an explicit database file path (recommended on Windows):
 
-DATABASE_URL=sqlite:///D:/sensor code/SENSOR/annotations.db
+DATABASE_URL=sqlite:////absolute/path/to/SENSOR/annotations.db  (Windows: sqlite:///C:/path/to/SENSOR/annotations.db)
 
 
 Then run again:
 ```
 python -m flask --app app db upgrade
-python -m flask --app app run --debug --host=127.0.0.1 --port=8080
+python -m flask --app app run --host=127.0.0.1 --port=8080
 ```
 
 After this, login/register should work normally.
@@ -181,7 +186,16 @@ Developers can **scrape Google Play reviews directly inside SENSOR** by providin
 
 SENSOR downloads the reviews as a CSV, which you can then upload for **human annotation** or **model-based annotation**.
 
-## 10. Limitations
+## 10. Running the tests
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+The tests cover Cohen's kappa, file access rules and the model-feedback download.
+
+A sample input file is in `examples/sample_reviews.csv`.
+
+## 11. Limitations
 The tool is provided as a research prototype
 
 This repository focuses on replicability rather than production scalability

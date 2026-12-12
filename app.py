@@ -10,9 +10,22 @@ from flask_wtf.csrf import CSRFProtect
 app = Flask(__name__)
 app.config.from_object(Config)
 
-# Security defaults (env can override)
-app.config.setdefault("SECRET_KEY", os.environ.get("SECRET_KEY", os.urandom(24)))
+# A fixed SECRET_KEY is required outside local replication: a random one
+# would log everyone out on every restart and break with several workers.
+if not os.environ.get("SECRET_KEY"):
+    if app.config.get("REPLICATION_MODE") or app.config.get("DEBUG"):
+        app.logger.warning("SECRET_KEY is not set; using a random key for this run only.")
+        app.config["SECRET_KEY"] = os.urandom(32)
+    else:
+        raise RuntimeError("Set SECRET_KEY in the environment or in .env (see .env.example).")
+
 app.config.setdefault("WTF_CSRF_ENABLED", True)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # Send the session cookie only over HTTPS when deployed
+    SESSION_COOKIE_SECURE=not (app.config.get("REPLICATION_MODE") or app.config.get("DEBUG")),
+)
 
 # ---- Init extensions with this app ----
 csrf = CSRFProtect(app)
@@ -33,7 +46,7 @@ os.makedirs(app.config['TEMP_FOLDER'], exist_ok=True)
 @login_manager.user_loader
 def load_user(user_id):
     from models import User
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
 
 # Register blueprints
@@ -48,13 +61,6 @@ register_blueprints()
 @app.get("/health")
 def health():
     return {"status": "ok"}, 200
-
-# 🔍 Debug route to see which DB URI is being used
-# @app.get("/debug-db")
-# def debug_db():
-#     from flask import jsonify
-#     return jsonify(db_uri=app.config.get("SQLALCHEMY_DATABASE_URI")), 200
-
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=int(os.getenv("PORT", 8080)))

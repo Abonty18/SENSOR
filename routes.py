@@ -39,6 +39,9 @@ from flask import current_app
 from sqlalchemy.exc import IntegrityError
 import string
 import random
+import secrets
+import hmac
+import hashlib
 from forms import LoginForm,OTPForm,AnnotationForm,ScrapeReviewsForm, InviteAnnotatorsForm ,  UploadCSVForm# Import the LoginForm class
 from model_loader import model
 import joblib
@@ -235,8 +238,8 @@ def fetch_reviews_by_date(app_id, start_date, end_date, max_count=200):
 
             if start_date <= review_date <= end_date and content not in seen_contents:
                 seen_contents.add(content)
+                # Reviewer names are left out on purpose (personal data)
                 all_reviews.append({
-                    "userName": r['userName'],
                     "score": r['score'],
                     "content": content,
                     "date": review_date.strftime('%Y-%m-%d'),
@@ -384,8 +387,21 @@ def home():
 from flask import current_app
 from flask_mail import Message
 
+OTP_TTL_SECONDS = 5 * 60
+OTP_MAX_ATTEMPTS = 5
+
+
 def generate_otp():
-    return ''.join(random.choices(string.digits, k=6))  # 6-digit OTP
+    """6-digit one-time code from a cryptographically secure source."""
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+def otp_digest(email, otp):
+    """Keyed hash of the code. Only this goes into the session cookie:
+    Flask's cookie is signed but readable, so the code itself must not be stored."""
+    key = current_app.config["SECRET_KEY"]
+    key = key if isinstance(key, bytes) else str(key).encode()
+    return hmac.new(key, f"{email.lower()}:{otp}".encode(), hashlib.sha256).hexdigest()
 
 
 # Helper function to send OTP email
@@ -395,7 +411,7 @@ from flask_mail import Message
 def send_otp_email(user_email, otp):
     # ✅ Replication mode: skip sending email completely
     if current_app.config.get("REPLICATION_MODE", False):
-        print(f"[REPLICATION_MODE] OTP for {user_email}: {otp} (email skipped)")
+        print(f"[REPLICATION_MODE] OTP email skipped for {user_email}")
         return
 
     # ✅ Always set a sender to avoid Flask-Mail AssertionError
@@ -458,11 +474,17 @@ def register():
 
         # ✅ Normal mode: OTP flow
         otp = generate_otp()
-        send_otp_email(email, otp)
+        try:
+            send_otp_email(email, otp)
+        except Exception as e:
+            current_app.logger.error("Could not send OTP email: %s", e)
+            flash("We could not send the verification email. Please try again later.", "danger")
+            return redirect(url_for('main.register'))
 
-        # Save the OTP and timestamp in the session
-        session['otp'] = otp
-        session['otp_expiry'] = datetime.utcnow() + timedelta(minutes=5)
+        # Keep only a keyed hash of the code, its expiry and an attempt counter
+        session['otp_digest'] = otp_digest(email, otp)
+        session['otp_expiry'] = int(time.time()) + OTP_TTL_SECONDS
+        session['otp_attempts'] = 0
         session['user_data'] = {
             'name': name,
             'email': email,
@@ -470,7 +492,6 @@ def register():
             'role': role
         }
 
-        print(f"DEBUG: OTP is {session['otp']} and expires at {session['otp_expiry']}")
         return redirect(url_for('main.verify_otp'))
 
     return render_template('register.html', form=form)
@@ -919,32 +940,6 @@ def submit_annotation():
 
 
 
-@main.route('/check_csv_files')
-def check_csv_files():
-    csv_files = CSVFile.query.filter_by(is_active=True).all()
-
-    for file in csv_files:
-        print("CSV File:", file.filename)
-    return "Check your console for CSV files."
-
-
-
-
-@main.route('/check_review_counts')
-def check_review_counts():
-    # Query all CSV files and check associated reviews
-    csv_files = CSVFile.query.filter_by(is_active=True).all()
-
-    review_data = []
-    for file in csv_files:
-        # Count reviews linked to each CSV file
-        review_count = Review.query.filter_by(csv_file_id=file.id).count()
-        review_data.append((file.filename, file.id, review_count))
-        print(f"CSV File: {file.filename} (ID: {file.id}) has {review_count} associated reviews.")
-    return "Check the console output for CSV file review counts."
-
-
-# routes.py
 @main.route('/track_progress/<int:csv_file_id>')
 @login_required
 def track_progress(csv_file_id):
@@ -1147,16 +1142,6 @@ def scrape_reviews():
     return redirect(url_for('main.home'))
 
 
-@main.route('/save_temp_file')
-def save_temp_file():
-    # Example of saving a file to the TEMP_FOLDER
-    temp_file_path = os.path.join(current_app.config['TEMP_FOLDER'], 'example.csv')
-    with open(temp_file_path, 'w') as temp_file:
-        temp_file.write('Sample data for temporary file')
-
-    return f"File saved at {temp_file_path}"
-
-
 @main.route('/download', methods=['POST'])
 @login_required
 def download_file():
@@ -1260,50 +1245,45 @@ def start_annotation(csv_file_id):
 def verify_otp():
     form = OTPForm()  # Initialize the OTPForm
 
-    if form.validate_on_submit():  # Check if the form is submitted and valid
-        entered_otp = form.otp.data  # Access the OTP from the form
+    if form.validate_on_submit():
+        entered_otp = (form.otp.data or "").strip()
+        user_data = session.get('user_data')
+        digest = session.get('otp_digest')
 
-        # Debug: Log the OTP entered and stored OTP
-        print(f"DEBUG: Entered OTP: {entered_otp}")  # Log the entered OTP
-        if 'otp' in session:
-            otp = session['otp']
-            print(f"DEBUG: Stored OTP: {otp}")  # Log the OTP stored in session
-
-            # Get the expiry time and make it timezone-aware
-            otp_expiry = session.get('otp_expiry')
-            if otp_expiry and datetime.utcnow().replace(tzinfo=timezone.utc) > otp_expiry:
-                flash('OTP expired. Please try registering again.')
-                return redirect(url_for('main.register'))
-
-            # Compare the entered OTP with the session OTP
-            if entered_otp == otp:
-                user_data = session.get('user_data')
-                if user_data:
-                    # Check if the user already exists (to avoid duplicate users)
-                    existing_user = User.query.filter_by(email=user_data['email']).first()
-                    if existing_user:
-                        flash('User with this email already exists.')
-                        return redirect(url_for('main.login'))
-
-                    # Create a new user and mark them as verified
-                    new_user = User(name=user_data['name'], email=user_data['email'], password=user_data['password'], role=user_data['role'], is_verified=True)
-                    db.session.add(new_user)
-                    db.session.commit()
-
-                    # Clear OTP session data after successful registration
-                    session.pop('otp', None)
-                    session.pop('otp_expiry', None)
-                    session.pop('user_data', None)
-
-                    # flash('Registration successful! You can now log in.')
-                    return redirect(url_for('main.login'))
-                else:
-                    flash('Error: User data not found. Please try again.')
-            else:
-                flash('Invalid OTP. Please try again.')
-
-        else:
+        if not user_data or not digest:
             flash('No OTP found. Please register again.')
+            return redirect(url_for('main.register'))
+
+        def clear_pending():
+            for key in ('otp_digest', 'otp_expiry', 'otp_attempts', 'user_data'):
+                session.pop(key, None)
+
+        if time.time() > session.get('otp_expiry', 0):
+            clear_pending()
+            flash('OTP expired. Please try registering again.')
+            return redirect(url_for('main.register'))
+
+        if session.get('otp_attempts', 0) >= OTP_MAX_ATTEMPTS:
+            clear_pending()
+            flash('Too many incorrect codes. Please register again.')
+            return redirect(url_for('main.register'))
+
+        if not hmac.compare_digest(digest, otp_digest(user_data['email'], entered_otp)):
+            session['otp_attempts'] = session.get('otp_attempts', 0) + 1
+            flash('Invalid OTP. Please try again.')
+            return render_template('verify_otp.html', form=form)
+
+        clear_pending()
+        if User.query.filter_by(email=user_data['email']).first():
+            flash('User with this email already exists.')
+            return redirect(url_for('main.login'))
+
+        new_user = User(name=user_data['name'], email=user_data['email'],
+                        password=user_data['password'], role=user_data['role'], is_verified=True)
+        db.session.add(new_user)
+        db.session.commit()
+        flash('Registration successful! You can now log in.')
+        return redirect(url_for('main.login'))
 
     return render_template('verify_otp.html', form=form)  # Pass the form to the template
 

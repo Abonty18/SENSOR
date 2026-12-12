@@ -8,7 +8,7 @@ class Config:
     """Base configuration for Flask app."""
 
     # --- Security ---
-    SECRET_KEY = os.environ.get("SECRET_KEY", os.urandom(24))
+    SECRET_KEY = os.environ.get("SECRET_KEY")  # required; checked in app.py
     WTF_CSRF_ENABLED = True
 
     # --- Database ---
