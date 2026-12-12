@@ -78,3 +78,29 @@ def test_developer_cannot_submit_human_annotation(app, world):
     review = Review.query.filter_by(csv_file_id=world["file_a"].id).first()
     _submit(client, review)
     assert Annotation.query.count() == 0
+
+
+def test_feedback_is_saved_and_disagreed_reviews_are_left_out(app, world):
+    from extensions import db
+    from models import DeveloperFeedback
+
+    reviews = Review.query.filter_by(csv_file_id=world["file_a"].id).all()
+    anns = []
+    for r in reviews:
+        a = Annotation(review_id=r.id, user_id=world["dev_a"].id,
+                       annotation="Privacy-irrelevant", is_final=True, status="model")
+        db.session.add(a)
+        anns.append(a)
+    db.session.commit()
+
+    client = app.test_client()
+    login_as(client, world["dev_a"])
+    resp = client.post(f"/review_feedback/{world['file_a'].id}", data={
+        "filter_type": "nonprivacy", "submit_feedback": "1", "not_agree": [str(anns[0].id)],
+    })
+
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert reviews[0].text not in body
+    assert reviews[1].text in body and reviews[2].text in body
+    assert DeveloperFeedback.query.filter_by(annotation_id=anns[0].id).count() == 1

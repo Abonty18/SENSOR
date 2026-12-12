@@ -1567,15 +1567,16 @@ def review_feedback(csv_file_id):
         else:
             cats = ["Privacy-irrelevant"]
 
+        anns = (Annotation.query
+                .join(Review)
+                .filter(
+                    Review.csv_file_id == csv_file_id,
+                    Annotation.status == 'model',
+                    Annotation.is_final == True,
+                    Annotation.annotation.in_(cats))
+                .all())
+
         if action == 'load_reviews':
-            anns = (Annotation.query
-                    .join(Review)
-                    .filter(
-                        Review.csv_file_id == csv_file_id,
-                        Annotation.status == 'model',
-                        Annotation.is_final == True,
-                        Annotation.annotation.in_(cats))
-                    .all())
             return render_template(
                 'review_feedback.html',
                 csv_file=csv_file,
@@ -1584,34 +1585,41 @@ def review_feedback(csv_file_id):
                 filter_type=filter_type
             )
 
-        elif action == 'download':
-            anns = (Annotation.query
-                    .join(Review)
-                    .filter(
-                        Review.csv_file_id == csv_file_id,
-                        Annotation.status == 'model',
-                        Annotation.is_final == True,
-                        Annotation.annotation.in_(cats))
-                    .all())
+        elif action == 'download' or 'submit_feedback' in request.form:
+            disagree_ids = set()
+            if 'submit_feedback' in request.form:
+                # Record one feedback row per disagreed model annotation of this file
+                allowed = {a.id for a in anns}
+                for raw in request.form.getlist('not_agree'):
+                    try:
+                        ann_id = int(raw)
+                    except ValueError:
+                        continue
+                    if ann_id not in allowed or ann_id in disagree_ids:
+                        continue
+                    disagree_ids.add(ann_id)
+                    exists = DeveloperFeedback.query.filter_by(
+                        annotation_id=ann_id, user_id=current_user.id).first()
+                    if not exists:
+                        db.session.add(DeveloperFeedback(annotation_id=ann_id, user_id=current_user.id))
+                db.session.commit()
+                flash(f"Recorded disagreement with {len(disagree_ids)} model annotation(s).", "success")
 
-            if not anns:
+            # Download only the reviews the developer did not disagree with
+            kept = [a for a in anns if a.id not in disagree_ids]
+            if not kept:
                 flash("No annotated reviews found for selected category.", "warning")
                 return redirect(url_for('main.review_feedback', csv_file_id=csv_file_id))
 
-            # Prepare CSV data
             output = io.StringIO()
-            output.write("Review Text,Annotation\n")
-            for ann in anns:
-                # Escape quotes and commas if necessary
-                text = ann.review.text.replace('"', '""')
-                annotation = ann.annotation.replace('"', '""')
-                output.write(f'"{text}","{annotation}"\n')
-            output.seek(0)
+            writer = csv.writer(output)
+            writer.writerow(["Review Text", "Annotation"])
+            for ann in kept:
+                writer.writerow([ann.review.text, ann.annotation])
 
             filename = f"{csv_file.filename}_{filter_type}_annotations.csv"
-
             return Response(
-                output,
+                output.getvalue(),
                 mimetype="text/csv",
                 headers={"Content-Disposition": f"attachment;filename={filename}"}
             )
