@@ -3,7 +3,7 @@
 import os
 from flask import Flask
 from config import Config
-from extensions import db, login_manager, mail, socketio
+from extensions import db, login_manager, mail
 from flask_migrate import Migrate
 from flask_wtf.csrf import CSRFProtect
 
@@ -20,7 +20,6 @@ csrf = CSRFProtect(app)
 db.init_app(app)
 login_manager.init_app(app)
 mail.init_app(app)
-socketio.init_app(app)
 
 migrate = Migrate(app, db)
 login_manager.login_view = 'main.login'
@@ -58,4 +57,4 @@ def health():
 
 
 if __name__ == "__main__":
-    socketio.run(app, host="0.0.0.0", port=int(os.getenv("PORT", 8080)))
+    app.run(host="127.0.0.1", port=int(os.getenv("PORT", 8080)))

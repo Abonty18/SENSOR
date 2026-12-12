@@ -26,5 +26,5 @@ ENV PORT=8080
 # Gunicorn target: your Flask app is `app` inside app.py → app:app
 ENV GUNICORN_CMD="app:app"
 
-# Start server with eventlet for Flask-SocketIO
-CMD ["sh", "-c", "gunicorn -k eventlet -w 1 --worker-connections 1000 --bind 0.0.0.0:${PORT} ${GUNICORN_CMD}"]
+# Create tables, then start the server
+CMD ["sh", "-c", "flask --app app db upgrade && gunicorn -w 2 --threads 4 --bind 0.0.0.0:${PORT} ${GUNICORN_CMD}"]

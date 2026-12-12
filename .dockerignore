@@ -4,5 +4,8 @@ __pycache__/
 *.log
 .env
 venv/
-.build/
-dist/
+.venv/
+instance/
+*.db
+temp/
+backups/

@@ -2,7 +2,7 @@
 import os
 from flask import Blueprint, render_template, redirect, url_for, request, flash
 from flask_login import login_user, login_required, logout_user, current_user
-from extensions import db, mail, socketio
+from extensions import db, mail
 from models import User, Review, Annotation, CompletedReview, CSVFile, CSVFileInvite, DeveloperFeedback, DEVELOPER_ROLE, ANNOTATOR_ROLE
 from werkzeug.security import generate_password_hash, check_password_hash
 import pandas as pd
@@ -37,7 +37,6 @@ from flask_mail import Message
 from itsdangerous import URLSafeTimedSerializer as Serializer
 from flask import current_app
 from sqlalchemy.exc import IntegrityError
-from flask_socketio import emit
 import string
 import random
 from forms import LoginForm,OTPForm,AnnotationForm,ScrapeReviewsForm, InviteAnnotatorsForm ,  UploadCSVForm# Import the LoginForm class
@@ -55,7 +54,6 @@ main = Blueprint('main', __name__, template_folder='templates')
 
 print_lock = threading.Lock()
 
-SERP_API_KEY = "REDACTED_SECRET"
 # Define the path to the model
 # MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'SVM_noSVD_8651_121374.dill')
 MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'gru_attention_cbow_model')
@@ -173,67 +171,6 @@ def parse_review_date(date_str):
 
 
 
-
-
-
-
-def scrape_google_play_reviews(app_id, start_date, end_date, lang='en', country='us', count=100):
-    base_url = "https://serpapi.com/search"
-    reviews = []
-    total_fetched = 0
-    next_page_token = None
-    seen_contents = set()  # Track unique review content
-
-    while total_fetched < count:
-        params = {
-            "engine": "google_play_product",
-            "product_id": app_id,
-            "hl": lang,
-            "gl": country,
-            "api_key": SERP_API_KEY,
-            "store": "apps",
-        }
-        if next_page_token:
-            params["next_page_token"] = next_page_token
-
-        response = requests.get(base_url, params=params)
-        if response.status_code != 200:
-            print(f"API Error: {response.status_code} | {response.text}")
-            break
-
-        data = response.json()
-        if "error" in data:
-            print(f"API Error: {data['error']}")
-            break
-
-        if "reviews" not in data or not data["reviews"]:
-            print("No reviews found in this page.")
-            break
-
-        for review in data["reviews"]:
-            try:
-                review_date = parse_review_date(review.get("date", ""))
-                print(f"Review Date: {review_date}")
-                if start_date <= review_date <= end_date:
-                    content = review.get("snippet", "").strip()
-                    if content and content not in seen_contents:
-                        seen_contents.add(content)
-                        reviews.append({
-                            "author": review.get("title", ""),
-                            "content": content,
-                            "rating": review.get("rating", ""),
-                            "date": review_date.strftime('%Y-%m-%d'),
-                        })
-                        total_fetched += 1
-            except ValueError:
-                print(f"Skipping review due to date parsing error: {review.get('date')}")
-
-        next_page_token = data.get("serpapi_pagination", {}).get("next_page_token")
-        if not next_page_token:
-            print("No next page token; exiting pagination.")
-            break
-
-    return pd.DataFrame(reviews)
 
 
 
