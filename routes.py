@@ -79,7 +79,6 @@ def load_model():
     return model
 
 
-from sklearn.metrics import cohen_kappa_score
 
 
 
@@ -217,31 +216,7 @@ def fetch_reviews_by_date(app_id, start_date, end_date, max_count=200):
 
 
 from forms import ScrapeReviewsForm  # make sure this import is present
-from collections import Counter
-
-def calculate_kappa(annotations_annotator_1, annotations_annotator_2):
-    # Step 1: Calculate observed agreement (Po)
-    agreements = sum([1 for a1, a2 in zip(annotations_annotator_1, annotations_annotator_2) if a1 == a2])
-    total_reviews = len(annotations_annotator_1)
-    Po = agreements / total_reviews
-
-    # Step 2: Calculate expected agreement (Pe)
-    # Count the frequency of each category for both annotators
-    count_a1 = Counter(annotations_annotator_1)
-    count_a2 = Counter(annotations_annotator_2)
-
-    p1 = count_a1["Privacy-related feature request"] / total_reviews
-    p2 = count_a1["Privacy-related bug report"] / total_reviews
-    p3 = count_a1["Privacy-irrelevant"] / total_reviews
-
-    p1_ = count_a2["Privacy-related feature request"] / total_reviews
-    p2_ = count_a2["Privacy-related bug report"] / total_reviews
-    p3_ = count_a2["Privacy-irrelevant"] / total_reviews
-
-    Pe = (p1 * p1_) + (p2 * p2_) + (p3 * p3_)
-
-    kappa = (Po - Pe) / (1 - Pe)
-    return round(kappa, 4)
+from agreement import cohen_kappa_by_review
 
 @main.route('/')
 @login_required
@@ -267,24 +242,22 @@ def home():
             annotators = [invite.user_id for invite in file.csv_file_invites]
 
 
-            # Collect annotations for all annotators
-            annotations = {user_id: [] for user_id in annotators}
-
+            # Collect each annotator's labels keyed by review id, so that the
+            # two annotators' labels are paired review by review.
+            annotations = {}
             for annotator in annotators:
-                annotations[annotator] = [
-                    a.annotation
-                    for a in Annotation.query.join(Review)
+                rows = (
+                    Annotation.query.join(Review)
                     .filter(
                         Annotation.user_id == annotator,
                         Review.csv_file_id == file.id,
-                        Annotation.status != 'model'  # ← ignore model predictions
+                        Annotation.status != 'model'  # ignore model predictions
                     )
                     .all()
-                ]
+                )
+                annotations[annotator] = {a.review_id: a.annotation for a in rows}
 
-
-            # Calculate Kappa between all pairs of annotators
-                    # --- Cohen's kappa: only compute when file is fully double-annotated ---
+            # Cohen's kappa: only computed when the file is fully double-annotated
             kappa_values = {}
 
             # “File completed” on developer side:
@@ -301,7 +274,7 @@ def home():
                             if not ann1 or not ann2:
                                 continue
 
-                            kappa = calculate_kappa(ann1, ann2)
+                            kappa = cohen_kappa_by_review(ann1, ann2)
                             if kappa is not None:
                                 kappa_values[(annotator_1, annotator_2)] = kappa
         # else: leave kappa_values = {} (nothing shown in UI)
