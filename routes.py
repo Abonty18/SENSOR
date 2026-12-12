@@ -159,6 +159,41 @@ def role_required(role):
         return wrapped
     return decorator
 
+# ---- File access checks ----
+# Label values sent by templates/annotation.html (human annotation).
+# Model annotations use the lower-case names in model_annotation().
+ANNOTATION_LABELS = (
+    "Privacy-Related Feature Request",
+    "Privacy-Related Bug Report",
+    "Privacy-Irrelevant",
+)
+
+
+def is_invited(csv_file_id, user_id):
+    return CSVFileInvite.query.filter_by(csv_file_id=csv_file_id, user_id=user_id).first() is not None
+
+
+def owned_file_or_404(csv_file_id):
+    """Return the file if the logged-in developer uploaded it; otherwise 404.
+
+    404 rather than 403, so other users cannot probe which file ids exist.
+    """
+    csv_file = db.session.get(CSVFile, csv_file_id)
+    if csv_file is None or csv_file.uploaded_by != current_user.id:
+        abort(404)
+    return csv_file
+
+
+def visible_file_or_404(csv_file_id):
+    """Return the file if the user uploaded it or was invited to annotate it."""
+    csv_file = db.session.get(CSVFile, csv_file_id)
+    if csv_file is None or not (
+        csv_file.uploaded_by == current_user.id or is_invited(csv_file_id, current_user.id)
+    ):
+        abort(404)
+    return csv_file
+
+
 def parse_review_date(date_str):
     """Parse a date string using multiple possible formats."""
     for fmt in ("%B %d, %Y", "%b %d, %Y"):  # Handles both full and abbreviated month names
@@ -589,8 +624,8 @@ def csv_files():
     elif current_user.role == DEVELOPER_ROLE:
         print("Template Path:", os.path.join(main.template_folder, 'csv_files_dev.html'))
 
-        # Developer sees all active files
-        csv_files = CSVFile.query.filter_by(is_active=True).all()
+        # Developers see only the files they uploaded
+        csv_files = CSVFile.query.filter_by(is_active=True, uploaded_by=current_user.id).all()
 
         file_progress_data = []
         for csv_file in csv_files:
@@ -630,11 +665,9 @@ def annotate_csv(csv_file_id):
     # Fetch the CSV file, only allow annotation if it is active
     csv_file = CSVFile.query.filter_by(id=csv_file_id, is_active=True).first()
 
-    if not csv_file:
+    if not csv_file or not is_invited(csv_file_id, current_user.id):
         flash("This file is no longer active or available for annotation.")
         return redirect(url_for('main.csv_files'))
-
-    # Proceed with the rest of the annotation flow...
 
 
     # Lock expired time (e.g., 2 minutes)
@@ -792,11 +825,35 @@ def submit_annotation():
     except ValueError:
         rationale_end = None
 
+    if current_user.role != ANNOTATOR_ROLE:
+        return redirect(url_for('main.home'))
+
+    if annotation_text not in ANNOTATION_LABELS:
+        flash("Please choose one of the annotation categories.")
+        return redirect(url_for('main.annotate_csv', csv_file_id=csv_file_id))
+
     review = Review.query.filter_by(id=review_id).with_for_update().first()
 
-    if not review:
+    if (
+        not review
+        or not review.csv_file.is_active
+        or not is_invited(review.csv_file_id, current_user.id)
+        or (review.annotation_count or 0) >= 2
+    ):
         flash("This review is no longer available for annotation.")
         return redirect(url_for('main.csv_files'))
+
+    csv_file_id = review.csv_file_id
+
+    # Each annotator labels a review once
+    already = Annotation.query.filter(
+        Annotation.review_id == review.id,
+        Annotation.user_id == current_user.id,
+        Annotation.status != 'model',
+    ).first()
+    if already:
+        flash("You have already annotated this review.")
+        return redirect(url_for('main.annotate_csv', csv_file_id=csv_file_id))
 
     # Save the annotation (✅ now with rationale info)
     new_annotation = Annotation(
@@ -891,10 +948,9 @@ def check_review_counts():
 @main.route('/track_progress/<int:csv_file_id>')
 @login_required
 def track_progress(csv_file_id):
-    # Fetch the CSV file
-    csv_file = CSVFile.query.filter_by(id=csv_file_id, is_active=True).first()
+    csv_file = visible_file_or_404(csv_file_id)
 
-    if not csv_file:
+    if not csv_file.is_active:
         flash("This file is no longer active.")
         return redirect(url_for('main.csv_files'))
 
@@ -926,7 +982,7 @@ import io
 @main.route('/download_annotated_csv/<int:csv_file_id>', methods=['GET'])
 @login_required
 def download_annotated_csv(csv_file_id):
-    csv_file = CSVFile.query.get_or_404(csv_file_id)
+    csv_file = owned_file_or_404(csv_file_id)
 
     completed_reviews = CompletedReview.query.filter_by(csv_file_id=csv_file_id).all()
     
@@ -1135,7 +1191,7 @@ def model_annotation(csv_file_id):
 
     from sqlalchemy import and_
 
-    file = CSVFile.query.get_or_404(csv_file_id)
+    file = owned_file_or_404(csv_file_id)
 
     # Only select reviews that DON'T have a model annotation yet
     reviews = (
@@ -1196,7 +1252,7 @@ def model_annotation(csv_file_id):
 @login_required
 @role_required('Developer')
 def start_annotation(csv_file_id):
-    # Render the intermediate page for annotation
+    owned_file_or_404(csv_file_id)
     return render_template('start_annotation.html', csv_file_id=csv_file_id)
 
 
@@ -1258,19 +1314,13 @@ from flask import flash
 @role_required(DEVELOPER_ROLE)
 def invite_annotators(csv_file_id):
     form = InviteAnnotatorsForm(request.form)
-    
+
     # Check if the form is valid
     if not form.validate_on_submit():
         flash("Invalid form submission.", "danger")
         return redirect(url_for('main.home'))
 
-    # Fetch the CSV file to check its current invited annotators
-    csv_file = CSVFile.query.get_or_404(csv_file_id)
-    
-    # Ensure the current user is the uploader
-    if csv_file.uploaded_by != current_user.id:
-        flash("You can only invite annotators for your own files.", "danger")
-        return redirect(url_for('main.home'))
+    csv_file = owned_file_or_404(csv_file_id)
 
     # Get emails of the invited annotators
     # Clean up submitted emails
@@ -1289,7 +1339,7 @@ def invite_annotators(csv_file_id):
     new_invites = 0
     for email in emails:
         annotator = User.query.filter_by(email=email).first()
-        if annotator and annotator.id not in current_invited_ids:
+        if annotator and annotator.role == ANNOTATOR_ROLE and annotator.id not in current_invited_ids:
             new_invites += 1
 
     if len(current_invited_ids) + new_invites > 2:
@@ -1301,8 +1351,10 @@ def invite_annotators(csv_file_id):
     for email in emails:
         email = email.strip()
         annotator = User.query.filter_by(email=email).first()
-        
-        if annotator:
+
+        if annotator and annotator.role != ANNOTATOR_ROLE:
+            flash(f"❌ {email} is not registered as an annotator.", "danger")
+        elif annotator:
             # Ensure the annotator isn't already invited
             existing_invite = CSVFileInvite.query.filter_by(csv_file_id=csv_file.id, user_id=annotator.id).first()
             if not existing_invite:
@@ -1322,7 +1374,7 @@ def invite_annotators(csv_file_id):
 @login_required
 @role_required(DEVELOPER_ROLE)
 def download_model_annotations(csv_file_id):
-    file = CSVFile.query.get_or_404(csv_file_id)
+    file = owned_file_or_404(csv_file_id)
     annotations = (db.session.query(Annotation)
                    .join(Review)
                    .filter(Review.csv_file_id == csv_file_id,
@@ -1352,7 +1404,15 @@ def download_model_annotations(csv_file_id):
 @main.route('/dashboard')
 @login_required
 def dashboard():
-    csv_files = CSVFile.query.filter_by(is_active=True).all()
+    csv_files = (
+        CSVFile.query.outerjoin(CSVFileInvite)
+        .filter(
+            CSVFile.is_active == True,
+            or_(CSVFile.uploaded_by == current_user.id, CSVFileInvite.user_id == current_user.id),
+        )
+        .distinct()
+        .all()
+    )
 
     user_annotation_counts = {}
     file_progress_data = []
@@ -1409,6 +1469,7 @@ def model_annotation_summary(csv_file_id):
     Returns summary counts of annotation categories for ML-annotated reviews
     for the given CSV file (as JSON).
     """
+    owned_file_or_404(csv_file_id)
     # Query only model-generated final annotations for this file
     annotations = (Annotation.query
                    .join(Review)
@@ -1493,7 +1554,7 @@ from flask import Response
 @login_required
 @role_required(DEVELOPER_ROLE)
 def review_feedback(csv_file_id):
-    csv_file = CSVFile.query.get_or_404(csv_file_id)
+    csv_file = owned_file_or_404(csv_file_id)
     form = ReviewFeedbackForm()
 
     if form.validate_on_submit():
