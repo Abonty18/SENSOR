@@ -278,16 +278,21 @@
 </div>
 
 
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <label class="form-label">Start Date</label>
                 {{ form.start_date(class="form-control") }}
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <label class="form-label">End Date</label>
                 {{ form.end_date(class="form-control") }}
             </div>
+            <div class="col-md-2">
+                <label class="form-label">Max reviews</label>
+                {{ form.count(class="form-control", min=1, max=5000) }}
+            </div>
             <div class="col-12">
-                {{ form.submit(class="btn btn-success") }}
+                {{ form.submit(class="btn btn-success", onclick="document.getElementById('scrapeNote').classList.remove('d-none')") }}
+                <span id="scrapeNote" class="ms-2 text-muted d-none">Scraping&hellip; up to 5,000 reviews can take about a minute. The CSV downloads when it is ready.</span>
             </div>
         </form>
     </div>
@@ -627,8 +632,13 @@ function startModelAnnotation(fileId) {
                     </li>
                     
                 </ul>
+                <div class="alert alert-warning small text-start mt-3 mb-0" id="modelNote"></div>
                 <button class="btn btn-secondary mt-4" data-bs-dismiss="modal">Close</button>
             `;
+
+            // textContent, not innerHTML: the note comes from configuration
+            document.getElementById('modelNote').textContent =
+                `${summary.model_name}: ${summary.model_note}`;
 
             // Render the chart after content loads
             setTimeout(() => {

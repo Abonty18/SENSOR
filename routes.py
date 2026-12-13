@@ -29,7 +29,6 @@ import pickle
 import re
 import types
 import dill
-from model_loader import model
 import os
 from custom_transformers import OptimalSVD, BinaryToMulticlassPipeline, Word2VecTransformer
 import dill
@@ -43,47 +42,15 @@ import secrets
 import hmac
 import hashlib
 from forms import LoginForm,OTPForm,AnnotationForm,ScrapeReviewsForm, InviteAnnotatorsForm ,  UploadCSVForm# Import the LoginForm class
-from model_loader import model
 import joblib
 from sklearn.feature_extraction.text import TfidfVectorizer
 from flask import Response 
 import time 
 # import chardet
-# Initialize model variable
-model = None
-vectorizer = None
 
 main = Blueprint('main', __name__, template_folder='templates')
 
 print_lock = threading.Lock()
-
-# Define the path to the model
-# MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'SVM_noSVD_8651_121374.dill')
-MODEL_PATH = os.path.join(os.path.dirname(__file__), 'models', 'gru_attention_cbow_model')
-
-# try:
-#     with open(MODEL_PATH, 'rb') as file:
-#         model = pickle.load(file)
-#     print("[INFO] Model loaded successfully.")
-# except Exception as e:
-#     print("[ERROR] Failed to load model:", e)
-#     model = None
-# Lazy-load the model
-def load_model():
-    global model
-    if model is None:  # Only load the model if it's not already loaded
-        try:
-            with open(MODEL_PATH, 'rb') as f:
-                model = pickle.load(f)
-            print("[INFO] Model loaded successfully.")
-        except Exception as e:
-            print(f"[ERROR] Failed to load model pipeline: {e}")
-            model = None
-    return model
-
-
-
-
 
 # def send_invitation_email(user_email, csv_file_id):
 #     msg = Message("Invitation to Annotate Reviews", recipients=[user_email])
@@ -120,17 +87,6 @@ def send_invitation_email(user_email, csv_file_id):
         mail.send(msg)
     except Exception as e:
         print(f"[MAIL_SEND_FAILED] {e} — invitation skipped")
-
-
-def preprocess_review(text):
-    if not isinstance(text, str):
-        return ""
-    text = re.sub(r'@[^\s]+', ' ', text)
-    text = re.sub(r'https?://\S+', ' ', text)
-    text = re.sub(r'[^a-zA-Z\s]', '', text)
-    return text.lower().strip()
-
-
 
 
 def safe_print(message):
@@ -214,7 +170,8 @@ def parse_review_date(date_str):
 
 from google_play_scraper import reviews, Sort
 
-def fetch_reviews_by_date(app_id, start_date, end_date, max_count=200):
+def fetch_reviews_by_date(app_id, start_date, end_date, max_count=1000):
+    """Newest-first Google Play reviews (English, US) between two dates, at most max_count."""
     all_reviews = []
     seen_contents = set()
     next_token = None
@@ -236,6 +193,9 @@ def fetch_reviews_by_date(app_id, start_date, end_date, max_count=200):
             if review_date < start_date:
                 return pd.DataFrame(all_reviews)
 
+            if len(all_reviews) >= max_count:
+                break
+
             if start_date <= review_date <= end_date and content not in seen_contents:
                 seen_contents.add(content)
                 # Reviewer names are left out on purpose (personal data)
@@ -253,7 +213,7 @@ def fetch_reviews_by_date(app_id, start_date, end_date, max_count=200):
 
 
 
-from forms import ScrapeReviewsForm  # make sure this import is present
+from forms import ScrapeReviewsForm, SCRAPE_DEFAULT
 from agreement import cohen_kappa_by_review
 
 @main.route('/')
@@ -1118,8 +1078,9 @@ def scrape_reviews():
             flash("Start date cannot be after end date.")
             return redirect(url_for('main.home'))
 
+        max_count = form.count.data or SCRAPE_DEFAULT
         try:
-            reviews_df = fetch_reviews_by_date(app_id, start_date, end_date)
+            reviews_df = fetch_reviews_by_date(app_id.strip(), start_date, end_date, max_count=max_count)
 
             if reviews_df.empty:
                 flash("No reviews found for the given parameters.")
@@ -1139,6 +1100,9 @@ def scrape_reviews():
             flash(f"An error occurred while scraping: {str(e)}")
             return redirect(url_for('main.home'))
 
+    for field, errors in form.errors.items():
+        for error in errors:
+            flash(f"{getattr(form, field).label.text}: {error}")
     return redirect(url_for('main.home'))
 
 
@@ -1164,15 +1128,10 @@ def download_file():
 @login_required
 @role_required(DEVELOPER_ROLE)
 def model_annotation(csv_file_id):
-    print(f"[DEBUG] Received request to annotate file ID: {csv_file_id}")
-    
-    from model_loader import model  # Ensure you're importing the correct pipeline
+    import model_loader
 
-    if not model:
-        print("[ERROR] Model not loaded.")
+    if model_loader.model is None:
         return "Model not loaded", 500
-
-    print("✅ model_annotation endpoint hit for file_id", csv_file_id)
 
     from sqlalchemy import and_
 
@@ -1202,26 +1161,16 @@ def model_annotation(csv_file_id):
 
 
     try:
-        texts = [r.text for r in reviews]
-        predictions = model.predict(texts)
-
-        label_map = {
-            0: "Privacy-related feature request",
-            1: "Privacy-related bug report",
-            2: "Privacy-irrelevant"
-        }
+        predictions = model_loader.predict_labels([r.text for r in reviews])
 
         for review, pred in zip(reviews, predictions):
             db.session.add(Annotation(
                 review_id=review.id,
                 user_id=current_user.id,
-                annotation=label_map.get(pred, str(pred)),
+                annotation=model_loader.LABELS.get(pred, str(pred)),
                 is_final=True,
                 status='model'
             ))
-
-
-
 
         db.session.commit()
         print(f"[INFO] Annotated {len(reviews)} reviews successfully.")
@@ -1449,6 +1398,7 @@ def model_annotation_summary(csv_file_id):
     Returns summary counts of annotation categories for ML-annotated reviews
     for the given CSV file (as JSON).
     """
+    import model_loader
     owned_file_or_404(csv_file_id)
     # Query only model-generated final annotations for this file
     annotations = (Annotation.query
@@ -1468,7 +1418,8 @@ def model_annotation_summary(csv_file_id):
         "privacy_irrelevant": counter.get("Privacy-irrelevant", 0),
         "privacy_bug": counter.get("Privacy-related bug report", 0),
         "privacy_feature": counter.get("Privacy-related feature request", 0),
-
+        "model_name": model_loader.MODEL_NAME,
+        "model_note": model_loader.MODEL_NOTE,
     }
     return jsonify(summary)
 

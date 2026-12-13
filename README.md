@@ -124,7 +124,24 @@ User reviews are classified into:
 - Privacy-irrelevant reviews
 
 ### 8.3 Model-based annotation
-SENSOR integrates an automated annotation option based on an ML model (GRACE framework).
+SENSOR annotates reviews with a scikit-learn model stored in `models/`
+(by default the linear SVM, `SVM_noSVD_8651_121374.dill`). Before prediction,
+each review goes through `text_preprocessing.py`, the same preprocessing that
+built the training data, so the tool gives the paper's results:
+
+```bash
+python scripts/evaluate_model.py path/to/test_1594.csv   # prints accuracy and macro-F1
+```
+
+To use another model, set `MODEL_PATH` (and `MODEL_NAME`, the name shown to users,
+and `MODEL_NOTE`, the accuracy note shown after model annotation).
+
+**How far to trust the labels.** About a quarter of the training data, and three
+quarters of its feature requests, are written feedback rather than Google Play
+reviews. On the 1,194 Google Play reviews of the test set the default SVM reaches
+0.733 macro-F1, and only 0.475 F1 on privacy feature requests (0.854 and 0.842 on
+the whole test set). The tool shows this note after each model run, and
+developers should check model-labelled feature requests by hand.
 Developers can:
 - Run model-based annotation on uploaded datasets
 - Inspect predicted labels
@@ -183,15 +200,45 @@ SENSOR is trained for **user-generated app store reviews**. Upload data as **`.c
 Developers can **scrape Google Play reviews directly inside SENSOR** by providing:
 - **App ID**
 - **Start date** and **end date**
+- **Max reviews** (1 to 5,000; default 1,000). Newest reviews come first, so a
+  narrow date range with many reviews returns only the most recent ones.
 
 SENSOR downloads the reviews as a CSV, which you can then upload for **human annotation** or **model-based annotation**.
+
+### Demo accounts
+
+`flask --app app seed-demo` creates one Developer and two Annotators with a
+file of 20 sample reviews, so the whole workflow can be tried without
+registering. Set `DEMO_PASSWORD` first (at least 8 characters).
+
+| Role | Email |
+|---|---|
+| Developer | demo-developer@example.com |
+| Annotator | demo-annotator1@example.com |
+| Annotator | demo-annotator2@example.com |
+
+`flask --app app seed-demo --reset` removes everything visitors did with these
+accounts and restores the sample file.
+
+### Hosting on Hugging Face Spaces
+
+1. Create a Space with the **Docker** SDK.
+2. Push this repository to the Space, replacing its `README.md` with
+   `deploy/huggingface/README.md` (the Space reads its settings from it).
+3. In the Space's **Settings → Variables and secrets**, add the secrets
+   `SECRET_KEY`, `DATABASE_URL` (a Postgres database, for example Neon),
+   `DEMO_PASSWORD` and, for email invitations and sign-up codes,
+   `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_DEFAULT_SENDER`.
+
+On start, the container applies database migrations, creates the demo
+accounts (if `DEMO_PASSWORD` is set) and serves the app on port 8080.
 
 ## 10. Running the tests
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest
 ```
-The tests cover Cohen's kappa, file access rules and the model-feedback download.
+The tests cover Cohen's kappa, file access rules, the model-feedback download, OTP sign-up, review preprocessing, the scraper limit and the demo accounts.
 
 A sample input file is in `examples/sample_reviews.csv`.
 

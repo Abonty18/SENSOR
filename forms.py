@@ -52,7 +52,7 @@ from wtforms import (
     StringField, PasswordField, SelectField, RadioField, SubmitField,
     DateField, IntegerField, FileField, HiddenField
 )
-from wtforms.validators import InputRequired, Email, Length, DataRequired
+from wtforms.validators import InputRequired, Email, Length, DataRequired, NumberRange, Optional
 
 
 # Registration form for user registration
@@ -89,11 +89,16 @@ class AnnotationForm(FlaskForm):
     submit = SubmitField('Submit')
 
 
+SCRAPE_DEFAULT = 1000
+SCRAPE_MAX = 5000
+
+
 class ScrapeReviewsForm(FlaskForm):
-    app_id = StringField('App ID', validators=[DataRequired()])
+    app_id = StringField('App ID', validators=[DataRequired(), Length(max=200)])
     start_date = DateField('Start Date', validators=[DataRequired()], format='%Y-%m-%d')
     end_date = DateField('End Date', validators=[DataRequired()], format='%Y-%m-%d')
-    count = IntegerField('Review Count')
+    count = IntegerField('Max reviews', default=SCRAPE_DEFAULT,
+                         validators=[Optional(), NumberRange(min=1, max=SCRAPE_MAX)])
     submit = SubmitField('Scrape')
 
 

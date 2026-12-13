@@ -34,6 +34,11 @@ def app():
         db.drop_all()
 
 
+@pytest.fixture()
+def client(app):
+    return app.test_client()
+
+
 def make_user(name, role):
     user = User(name=name, email=f"{name}@example.test", role=role, is_verified=True)
     user.set_password("password123")
