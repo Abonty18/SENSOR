@@ -57,6 +57,9 @@ def register_blueprints():
 
 register_blueprints()
 
+from demo import seed_demo_command  # noqa: E402  (needs the models above)
+app.cli.add_command(seed_demo_command)
+
 
 @app.get("/health")
 def health():

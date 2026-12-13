@@ -1,30 +1,29 @@
 # syntax=docker/dockerfile:1
 FROM python:3.11-slim
 
-# Make Python behave nicely in containers
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    NLTK_DATA=/usr/share/nltk_data \
+    PORT=8080
 
 WORKDIR /app
 
-# System deps (psycopg2 needs libpq-dev; we add gcc & build-essential for safety)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential gcc libpq-dev \
+# psycopg2 needs libpq
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc libpq-dev \
   && rm -rf /var/lib/apt/lists/*
 
-# Install Python deps
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-# Copy your whole project
+# NLTK data used by the review preprocessing (text_preprocessing.py)
+RUN python -m nltk.downloader -d "$NLTK_DATA" stopwords punkt_tab wordnet omw-1.4 averaged_perceptron_tagger_eng
+
 COPY . .
 
-# Fly (and most PaaS) pass $PORT; default to 8080 for local runs
-ENV PORT=8080
+# Run as an unprivileged user (Hugging Face Spaces requires uid 1000)
+RUN useradd -m -u 1000 app && mkdir -p /app/temp && chown -R app:app /app
+USER app
 
-# Gunicorn target: your Flask app is `app` inside app.py → app:app
-ENV GUNICORN_CMD="app:app"
-
-# Create tables, then start the server
-CMD ["sh", "-c", "flask --app app db upgrade && gunicorn -w 2 --threads 4 --bind 0.0.0.0:${PORT} ${GUNICORN_CMD}"]
+EXPOSE 8080
+CMD ["./docker-entrypoint.sh"]
